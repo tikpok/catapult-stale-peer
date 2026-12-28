@@ -1,0 +1,62 @@
+diff --git a/client/catapult/src/catapult/extensions/PeersConnectionTasks.cpp b/client/catapult/src/catapult/extensions/PeersConnectionTasks.cpp
+index 9ed1fb0..532cf65 100644
+--- a/client/catapult/src/catapult/extensions/PeersConnectionTasks.cpp
++++ b/client/catapult/src/catapult/extensions/PeersConnectionTasks.cpp
+@@ -152,13 +152,19 @@ namespace catapult { namespace extensions {
+ 				auto modifier = state.Nodes.modifier();
+ 				for (auto& resultFuture : connectResultsFuture.get()) {
+ 					auto connectResult = resultFuture.get();
+-					auto& connectionState = modifier.provisionConnectionState(state.ServiceId, connectResult.first);
++					// Discovery can replace a candidate while the connection batch is in flight.
++					auto* pConnectionState = modifier.tryProvisionConnectionState(state.ServiceId, connectResult.first);
++					if (!pConnectionState) {
++						CATAPULT_LOG(debug) << "ignoring stale connection result for service " << utils::HexFormat(state.ServiceId);
++						continue;
++					}
++
+ 					if (net::PeerConnectCode::Accepted == connectResult.second) {
+ 						modifier.incrementSuccesses(connectResult.first);
+-						connectionState.NumConsecutiveFailures = 0;
++						pConnectionState->NumConsecutiveFailures = 0;
+ 					} else {
+ 						modifier.incrementFailures(connectResult.first);
+-						++connectionState.NumConsecutiveFailures;
++						++pConnectionState->NumConsecutiveFailures;
+ 					}
+ 				}
+ 
+diff --git a/client/catapult/src/catapult/ionet/NodeContainer.cpp b/client/catapult/src/catapult/ionet/NodeContainer.cpp
+index 91e20f3..6969a4b 100644
+--- a/client/catapult/src/catapult/ionet/NodeContainer.cpp
++++ b/client/catapult/src/catapult/ionet/NodeContainer.cpp
+@@ -193,6 +193,15 @@ namespace catapult { namespace ionet {
+ 		return pNodeData->NodeInfo.provisionConnectionState(serviceId);
+ 	}
+ 
++	ConnectionState* NodeContainerModifier::tryProvisionConnectionState(ServiceIdentifier serviceId, const model::NodeIdentity& identity) {
++		auto* pNodeData = m_nodeContainerData.NodeDataContainer.tryGet(identity);
++		auto matches = model::NodeIdentityEquality(model::NodeIdentityEqualityStrategy::Key_And_Host);
++		if (!pNodeData || !matches(identity, pNodeData->Node.identity()))
++			return nullptr;
++
++		return &pNodeData->NodeInfo.provisionConnectionState(serviceId);
++	}
++
+ 	void NodeContainerModifier::ageConnections(ServiceIdentifier serviceId, const model::NodeIdentitySet& identities) {
+ 		m_nodeContainerData.NodeDataContainer.forEach([serviceId, &identities](auto& nodeData) {
+ 			if (identities.cend() != identities.find(nodeData.Node.identity()))
+diff --git a/client/catapult/src/catapult/ionet/NodeContainer.h b/client/catapult/src/catapult/ionet/NodeContainer.h
+index ac491a9..fbdf7e7 100644
+--- a/client/catapult/src/catapult/ionet/NodeContainer.h
++++ b/client/catapult/src/catapult/ionet/NodeContainer.h
+@@ -97,6 +97,10 @@ namespace catapult { namespace ionet {
+ 		/// Gets the connection state for the service identified by \a serviceId and the node with \a identity.
+ 		ConnectionState& provisionConnectionState(ServiceIdentifier serviceId, const model::NodeIdentity& identity);
+ 
++		/// Provisions a state for a completed connection only if both host and key still match.
++		/// Returns nullptr when discovery has removed or replaced the candidate.
++		ConnectionState* tryProvisionConnectionState(ServiceIdentifier serviceId, const model::NodeIdentity& identity);
++
+ 		/// Ages all connections for the service identified by \a serviceId for nodes with \a identities.
+ 		void ageConnections(ServiceIdentifier serviceId, const model::NodeIdentitySet& identities);
+ 

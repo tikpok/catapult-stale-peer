@@ -1,0 +1,9 @@
+# shellcheck shell=bash
+revision=4e27a429aac13b870e6dac5e29eb53ecab41bd67
+builder=symbolplatform/symbol-server-build-base@sha256:8890c934ddad8623465ebe39718ae192f90627a6462236edeae5fbbef30d6f92
+base=symbolplatform/symbol-server@sha256:081f5a7525e5005a520b106400ea016221519f48bfd853449c2c315613d5d1ba
+base_id=sha256:bd950a1fa7f22b3a09772bbd75d754935635e6c8ed96b40b5b6b9433ee887dc3
+image=catapult-community/server:gcc-1.0.3.11-stale-peer-c1786bfc
+patchsum=c1786bfc4cd09141b2a6d1a8770d46579bae4ed0b6fa079d5bbabb5f02203e1b
+jobs=${JOBS:-4}
+[[ $jobs =~ ^[1-8]$ ]] || { echo 'Set JOBS to an integer from 1 to 8.' >&2; exit 2; }
